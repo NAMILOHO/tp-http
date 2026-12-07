@@ -4,21 +4,20 @@
 - **Formation :** ING SN2, ESATIC
 - **Cours :** Architectures et applications web
 - **Date :** 07 / 12 / 2026
-- **Environnement :** Windows 11 Professionnel (25H2, build 26200), WampServer 3.2.7, navigateur Google Chrome 158.0.8127.108, Wireshark 5.0.0 avec Npcap 1.89 (loopback activé).
-- **Dépôt Git :** À compléter (lien non communiqué).
-
-> Mode d'emploi : remplacer tous les `____` par ce que vous avez réellement observé. Les valeurs entre crochets `[attendu : ...]` sont des repères : si votre observation diffère, notez la vôtre.
+- **Environnement :** Windows 11 Professionnel (25H2, build 26200), WampServer 3.2.7 (Apache + PHP), navigateur Google Chrome 158.0.8127.108, Wireshark 5.0.0 avec Npcap 1.89 (capture loopback activée).
+- **Dépôt Git :** https://github.com/NAMILOHO/tp-http
 
 ---
 
 ## 1. Préparation
 
-Deux pages de test ont été créées dans `C:\wamp64\www\mondossier` :
+Trois pages de test ont été créées dans `C:\wamp64\www\tp-http` :
 
 - `formulaire.php` : affiche « Bonjour <nom> » avec deux formulaires (GET et POST).
 - `redirige.php` : renvoie immédiatement vers `formulaire.php` avec un en-tête `Location`.
+- `test-cache.html` : page statique servant à observer le cache HTTP.
 
-Vérification : `http://localhost/mondossier/formulaire.php` s'affiche correctement.
+Vérification : `http://localhost/tp-http/formulaire.php` s'affiche correctement (titre « Bonjour », deux champs « Votre nom » avec les boutons « Envoyer en GET » et « Envoyer en POST »).
 
 📸 *Capture 1 : la page formulaire.php affichée dans le navigateur.*
 
@@ -33,26 +32,26 @@ Réglages : « Désactiver le cache » coché, « Conserver les journaux » coch
 | Élément à relever | Où le trouver | Valeur observée |
 | --- | --- | --- |
 | Méthode | En-têtes, ligne de requête | `GET` |
-| URL complète | En-têtes | `http://localhost/mondossier/formulaire.php` |
+| URL complète | En-têtes | `http://localhost/tp-http/formulaire.php` |
 | Code de statut | En-têtes, ligne de statut | `200 OK` |
-| Version de HTTP | En-têtes | `HTTP/1.1` [attendu : 1.1 en local sans HTTPS] |
+| Version de HTTP | En-têtes | `HTTP/1.1` (confirmé par Wireshark : `GET /tp-http/formulaire.php HTTP/1.1`) |
 | `Host` | En-têtes de requête | `localhost` |
-| `User-Agent` | En-têtes de requête | `____` (copier la valeur exacte) |
+| `User-Agent` | En-têtes de requête | `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36` |
 | `Content-Type` | En-têtes de réponse | `text/html; charset=UTF-8` |
-| `Content-Length` | En-têtes de réponse | `____` octets (parfois absent si `Transfer-Encoding: chunked`) |
-| `Server` | En-têtes de réponse | `____` [attendu : `Apache/2.4.x (Win64) OpenSSL/... PHP/8.x`] |
-| Durée totale | Onglet Délais (Timings) | `____ ms` |
+| `Content-Length` | En-têtes de réponse | `447` octets |
+| `Server` | En-têtes de réponse | `Apache/2.4.65 (Win64) PHP/8.3.28 mod_fcgid/2.3.10-dev` |
+| Durée totale | Onglet Délais (Timings) | ≈ `13 ms` (mise en file 1,44 ms + blocage 1,06 ms + envoi 0,42 ms + attente serveur 8,18 ms + téléchargement 1,91 ms) |
 
-**Commentaire :** la page est servie correctement (200). L'en-tête `Server` révèle la version d'Apache et de PHP, information qu'il faudrait masquer en production. Le temps est très court car le serveur est local (pas de latence réseau).
+**Commentaire :** la page est servie correctement (200). L'en-tête `Server` révèle la version d'Apache, de PHP et de mod_fcgid, information qu'il faudrait masquer en production (`X-Powered-By: PHP/8.3.28` fait de même). Le temps est très court car le serveur est local (pas de latence réseau) ; l'essentiel est l'attente du serveur (8,18 ms), c'est-à-dire l'exécution du PHP.
 
 📸 *Capture 2 : onglet En-têtes de la requête.*
 
 ### Étape 2 : Envoi en GET
 
-- Nom saisi : `____`
-- URL obtenue : `http://localhost/mondossier/formulaire.php?nom=____`
+- Nom saisi : `Namil`
+- URL obtenue : `http://localhost/tp-http/formulaire.php?nom=Namil`
 - Où voyagent les données : **dans l'URL** (query string), reçues côté PHP dans `$_GET['nom']`.
-- Onglet Paramètres (Payload) : le paramètre `nom` = `____` est listé.
+- Onglet Paramètres (Payload) : le paramètre `nom` = `Namil` est listé sous « Query string parameters ». La page affiche « Bonjour Namil ».
 
 **Commentaire :** les données sont visibles dans la barre d'adresse, l'historique, les favoris et les journaux du serveur. GET ne convient donc pas aux mots de passe ni aux données personnelles.
 
@@ -61,10 +60,10 @@ Réglages : « Désactiver le cache » coché, « Conserver les journaux » coch
 ### Étape 3 : Envoi en POST
 
 - Méthode : `POST`
-- URL : inchangée (`http://localhost/mondossier/formulaire.php`)
-- Où voyagent les données : **dans le corps** de la requête, reçues côté PHP dans `$_POST['nom']`.
-- `Content-Type` de la requête : `application/x-www-form-urlencoded` [valeur à confirmer chez vous]
-- Corps : `nom=____`
+- URL : celle de la page courante. Dans DevTools elle apparaît comme `http://localhost/tp-http/formulaire.php?nom=Namil` (le formulaire reprend l'URL de la page, qui venait d'un envoi GET) ; dans Wireshark, depuis une page vierge : `POST /tp-http/formulaire.php`.
+- Où voyagent les données : **dans le corps** de la requête, reçues côté PHP dans `$_POST['nom']`. L'onglet Payload affiche deux rubriques : « Query string parameters » (`nom` = `Namil`, venant de l'URL) et « Form data » (`nom` = `Namil`, venant du corps).
+- `Content-Type` de la requête : `application/x-www-form-urlencoded` (confirmé dans Wireshark : `POST /tp-http/formulaire.php HTTP/1.1 (application/x-www-form-urlencoded)`)
+- Corps : `nom=Namil` (dans Wireshark, la valeur saisie était `NAMIL` : `nom=NAMIL`)
 
 **Commentaire :** le `Content-Type` indique comment le corps est encodé. Si un script JavaScript envoyait du JSON (`application/json`), `$_POST` resterait vide et il faudrait lire `php://input`.
 
@@ -73,41 +72,41 @@ Réglages : « Désactiver le cache » coché, « Conserver les journaux » coch
 ### Étape 4 : Erreur 404
 
 - URL demandée : `http://localhost/mondossier/absent.php`
-- Code de statut : `404 Not Found`
-- Ce qu'affiche la page : `____` (message d'erreur d'Apache)
+- Code de statut : `404 Not Found` (`Content-Length: 302`, `Content-Type: text/html; charset=iso-8859-1`)
+- Ce qu'affiche la page : « Not Found — The requested URL was not found on this server. », suivi de la signature `Apache/2.4.65 (Win64) PHP/8.3.28 mod_fcgid/2.3.10-dev Server at localhost Port 80`.
 
-**Commentaire :** le code de statut, et non l'affichage, indique la nature de l'erreur. 404 = ressource introuvable (mauvais chemin ou fichier absent) ; 500 = erreur dans le code serveur (lire le journal d'erreurs PHP).
+**Commentaire :** le code de statut, et non l'affichage, indique la nature de l'erreur. 404 = ressource introuvable (mauvais chemin ou fichier absent) ; 500 = erreur dans le code serveur (lire le journal d'erreurs PHP). La console signale aussi l'erreur (1 erreur rouge).
 
 ### Étape 5 : Redirection
 
 - Requêtes observées : 2
-  - 1re requête : `GET /mondossier/redirige.php` → code `302 Found`, en-tête `Location: formulaire.php`
-  - 2e requête : `GET /mondossier/formulaire.php` → code `200 OK`
+  - 1re requête : `GET /tp-http/redirige.php` → code `302 Found`, en-tête `Location: formulaire.php` (`Content-Length: 0`)
+  - 2e requête : `GET /tp-http/formulaire.php` → code `200 OK`
 
-**Explication de ce qu'a fait le navigateur :** le serveur a répondu 302 avec un en-tête `Location` signifiant « va voir ailleurs ». Le navigateur a automatiquement lancé une seconde requête vers l'adresse indiquée et affiché la page finale. L'utilisateur ne voit qu'un seul affichage, mais il y a eu deux allers-retours.
+**Explication de ce qu'a fait le navigateur :** le serveur a répondu 302 avec un en-tête `Location` signifiant « va voir ailleurs », sans contenu (longueur 0). Le navigateur a automatiquement lancé une seconde requête vers l'adresse indiquée et affiché la page finale. L'utilisateur ne voit qu'un seul affichage, mais il y a eu deux allers-retours.
 
 📸 *Capture 5 : les deux lignes (302 puis 200) dans l'onglet Réseau.*
 
 ### Étape 6 : Le cache (304)
 
-- Cache réactivé (case « Désactiver le cache » décochée), ressource rechargée deux fois : `____` (ex. une image ou un fichier .html)
-- Code obtenu au second chargement : `____` [attendu : `304 Not Modified`, ou `200 (from disk cache)` selon le navigateur]
-- En-tête envoyé par le navigateur : `If-Modified-Since: ____` ou `If-None-Match: ____`
+- Cache réactivé (case « Désactiver le cache » décochée), ressource rechargée deux fois : `test-cache.html`
+- Code obtenu au second chargement : `304 Not Modified` (0,3 ko transférés, 64 ms), contre `200` (0,6 ko, 67 ms) au premier chargement
+- En-tête envoyé par le navigateur : `If-Modified-Since: ____` ou `If-None-Match: ____` *(à copier depuis l'onglet En-têtes de la ligne 304 : cette valeur n'est pas visible sur les captures)*
 
-**Commentaire :** le navigateur garde une copie et demande seulement au serveur si elle a changé. Si non, le serveur répond 304 sans renvoyer le contenu. Cela accélère le site mais explique le piège « j'ai modifié mon CSS et rien ne change » (solution : Ctrl+F5, ou renommer le fichier `style.css?v=2`).
+**Commentaire :** le navigateur garde une copie et demande seulement au serveur si elle a changé. Si non, le serveur répond 304 sans renvoyer le contenu (0,3 ko au lieu de 0,6 ko). Cela accélère le site mais explique le piège « j'ai modifié mon CSS et rien ne change » (solution : Ctrl+F5, ou renommer le fichier `style.css?v=2`). On note aussi que `favicon.ico` est servi `(disk cache)` sans aucune requête réseau.
 
 ### Étape 7 : Un vrai site
 
-- Site observé : `____`
+- Site observé : `abidjan.net`
 
 | Mesure | Valeur |
 | --- | --- |
-| Nombre de requêtes | `____` |
-| Volume transféré | `____` Ko / Mo |
-| Temps de chargement complet | `____` s |
-| Versions de HTTP vues | `____` (ex. `h2`, `h3`, `http/1.1`) |
+| Nombre de requêtes | `162` |
+| Volume transféré | `194 ko` (410 ko de ressources) |
+| Temps de chargement complet | `____` s *(lire « Load » dans la barre d'état de l'onglet Réseau : non visible sur la capture)* |
+| Versions de HTTP vues | `h2` (majorité) et `http/1.1` (ex. une redirection 302 de synchronisation publicitaire) |
 
-**Commentaire :** une page réelle charge des dizaines de ressources (images, scripts, polices). Les sites modernes utilisent HTTP/2 ou HTTP/3, qui envoient plusieurs ressources en parallèle sur une seule connexion.
+**Commentaire :** une page réelle charge des dizaines, ici 162, de ressources (images, scripts, publicités, pixels de suivi). Plusieurs requêtes publicitaires apparaissent en échec (`failed`) et le temps de certaines dépasse plusieurs secondes. Les sites modernes utilisent HTTP/2 ou HTTP/3, qui envoient plusieurs ressources en parallèle sur une seule connexion.
 
 📸 *Capture 6 : barre d'état de l'onglet Réseau (requêtes, volume, temps) avec la colonne Protocole.*
 
@@ -115,8 +114,8 @@ Réglages : « Désactiver le cache » coché, « Conserver les journaux » coch
 
 ## 3. Partie 2 : Installation de Wireshark
 
-- Wireshark installé : version `____`
-- Npcap installé avec l'option **Support loopback traffic** cochée : oui / non
+- Wireshark installé : version `5.0.0`
+- Npcap installé avec l'option **Support loopback traffic** cochée : **oui** (l'interface de capture loopback est disponible)
 - Interface de capture disponible : **Adapter for loopback traffic capture**
 
 Règle respectée : capture uniquement sur ma propre machine.
@@ -133,14 +132,16 @@ Règle respectée : capture uniquement sur ma propre machine.
 
 ### Étape 2 : Capture
 
-Capture démarrée, rechargement de `formulaire.php` avec Ctrl+F5, puis arrêt (carré rouge). Nombre de paquets capturés : `____`.
+Capture démarrée, rechargement de `formulaire.php` avec Ctrl+F5, puis arrêt (carré rouge). Nombre de paquets capturés : `61`.
 
 ### Étape 3 : Filtre d'affichage `http`
 
-Lignes restantes : 2.
+Lignes restantes : 14 sur 61 (23,0 %), car plusieurs rechargements ont eu lieu. Les deux premières sont :
 
-- `GET /mondossier/formulaire.php HTTP/1.1`
+- `GET /tp-http/formulaire.php HTTP/1.1`
 - `HTTP/1.1 200 OK (text/html)`
+
+On voit aussi, à chaque rechargement, la requête automatique de Chrome `GET /.well-known/appspecific/com.chrome.devtools.json` (réponse `404 Not Found`, générée par les DevTools ouverts) et `GET /favicon.ico` (200, `image/x-icon`).
 
 📸 *Capture 7 : liste filtrée avec `http`.*
 
@@ -148,12 +149,12 @@ Lignes restantes : 2.
 
 | Couche (cours, ch. 1.4) | Ligne dans Wireshark | Information relevée |
 | --- | --- | --- |
-| Accès réseau | `Null/Loopback` | Type de trame : `Null/Loopback`, famille `IP (2)` [à confirmer] |
-| Internet | `Internet Protocol Version 4` | Source : `127.0.0.1` ; Destination : `127.0.0.1` |
-| Transport | `Transmission Control Protocol` | Port source : `____` (port éphémère, ex. 5xxxx) ; Port destination : `80` |
-| Application | `Hypertext Transfer Protocol` | Méthode : `GET` ; chemin : `/mondossier/formulaire.php` ; en-têtes : `Host`, `User-Agent`, `Accept`, ... |
+| Accès réseau | `Null/Loopback` | Type de trame : `Null/Loopback` (4 octets), famille `IPv6 (24)` |
+| Internet | `Internet Protocol Version 6` | Source : `::1` ; Destination : `::1` (adresse de bouclage IPv6 ; `localhost` a été résolu en IPv6). Next Header : TCP (6), Hop Limit : 128 |
+| Transport | `Transmission Control Protocol` | Port source : `55181` (port éphémère) ; Port destination : `80` ; drapeaux `PSH, ACK` |
+| Application | `Hypertext Transfer Protocol` | Méthode : `GET` ; chemin : `/tp-http/formulaire.php` ; en-têtes : `Host`, `Connection`, `User-Agent`, `Accept`, `Accept-Encoding`, `Accept-Language`, ... |
 
-**Commentaire :** chaque couche encapsule la précédente. En cas de panne, on remonte les couches : bonne IP ? bon port ? sinon problème au niveau HTTP.
+**Commentaire :** chaque couche encapsule la précédente (trame de 776 octets au total, dont 712 octets de données TCP). En cas de panne, on remonte les couches : bonne IP ? bon port ? sinon problème au niveau HTTP. Remarque : on voit `::1` et non `127.0.0.1` car le navigateur a utilisé IPv6 pour joindre `localhost` (ce que confirme `Remote Address [::1]:80` dans DevTools).
 
 📸 *Capture 8 : panneau central du paquet GET, couches dépliées.*
 
@@ -165,11 +166,11 @@ Paquets repérés avant la requête HTTP :
 
 | N° | Sens | Drapeaux | Rôle |
 | --- | --- | --- | --- |
-| `____` | Client → Serveur | `[SYN]` | Le client demande l'ouverture de la connexion |
-| `____` | Serveur → Client | `[SYN, ACK]` | Le serveur accepte et demande aussi la synchronisation |
-| `____` | Client → Serveur | `[ACK]` | Le client confirme : la connexion est établie |
+| `1` | Client → Serveur (55181 → 80) | `[SYN]` | Le client demande l'ouverture de la connexion |
+| `2` | Serveur → Client (80 → 55181) | `[SYN, ACK]` | Le serveur accepte et demande aussi la synchronisation |
+| `3` | Client → Serveur (55181 → 80) | `[ACK]` | Le client confirme : la connexion est établie |
 
-Fermeture : paquets `[FIN, ACK]` observés ? oui / non (peuvent arriver plus tard à cause du keep-alive).
+Fermeture : paquets `[FIN, ACK]` observés ? **oui** : le serveur envoie `[FIN, ACK]` (paquet 15) environ 5 s après la réponse, puis le client répond (paquets 16 à 18). Ce délai correspond à `Keep-Alive: timeout=5` : la connexion est gardée ouverte 5 s avant d'être fermée.
 
 **Schéma du dialogue client-serveur :**
 
@@ -182,10 +183,10 @@ Fermeture : paquets `[FIN, ACK]` observés ? oui / non (peuvent arriver plus tar
           |                                              |
           |  --------- [ACK] ack=y+1 ----------------->  |   3. "Parfait, connexion établie"
           |                                              |
-          |  --------- GET /mondossier/formulaire.php -> |   Requête HTTP
+          |  --------- GET /tp-http/formulaire.php --->  |   Requête HTTP
           |  <-------- HTTP/1.1 200 OK + HTML ---------  |   Réponse HTTP
           |                                              |
-          |  <-------- [FIN, ACK] --------------------   |   Fermeture (peut être différée)
+          |  <-------- [FIN, ACK] --------------------   |   Fermeture (après ~5 s, keep-alive)
           |  --------- [FIN, ACK] -------------------->  |
 ```
 
@@ -193,17 +194,17 @@ Fermeture : paquets `[FIN, ACK]` observés ? oui / non (peuvent arriver plus tar
 
 ### Étape 6 : Suivre le flux TCP
 
-Clic droit sur la requête HTTP > Suivre > Flux TCP. La requête apparaît en rouge, la réponse en bleu.
+Clic droit sur la requête HTTP > Suivre > Flux TCP. La requête apparaît en rouge, la réponse en bleu (conversation entière : 2375 octets, 1 paquet client, 2 paquets serveur).
 
-**Comparaison avec l'onglet Réseau du navigateur :** le contenu est le même (mêmes en-têtes et même HTML), mais Wireshark le montre brut, tel qu'il a circulé, sans mise en forme. On y voit aussi d'éventuels défauts invisibles ailleurs (espace avant `<?php`, caractère parasite, erreur PHP au milieu d'une réponse).
+**Comparaison avec l'onglet Réseau du navigateur :** le contenu est le même (mêmes en-têtes et même HTML : `HTTP/1.1 200 OK`, `Server: Apache/2.4.65 (Win64) PHP/8.3.28 mod_fcgid/2.3.10-dev`, `Content-Length: 447`, `Content-Type: text/html; charset=UTF-8`, puis `<!DOCTYPE html>`...), mais Wireshark le montre brut, tel qu'il a circulé, sans mise en forme. On y voit aussi d'éventuels défauts invisibles ailleurs (espace avant `<?php`, caractère parasite, erreur PHP au milieu d'une réponse).
 
 📸 *Capture 10 (livrable obligatoire) : fenêtre « Suivre le flux TCP ».*
 
 ### Étape 7 : Formulaire en POST
 
-Filtre : `http.request.method == "POST"`.
+Filtre : `http.request.method == "POST"`. Une seule ligne : paquet 26, `POST /tp-http/formulaire.php HTTP/1.1 (application/x-www-form-urlencoded)`, 963 octets.
 
-- *HTML Form URL Encoded* déplié : `nom` = `____`, visible **en clair**.
+- *HTML Form URL Encoded* déplié : `nom` = `NAMIL`, visible **en clair** (le volet hexadécimal affiche `nom=NAMIL` en fin de paquet, après les en-têtes, dont `Referer: http://localhost/tp-http/formulaire.php`).
 
 **Conclusion :** sans HTTPS, toute personne capturant le trafic peut lire les données d'un formulaire, y compris un mot de passe. D'où la règle « HTTPS partout ».
 
@@ -211,22 +212,22 @@ Filtre : `http.request.method == "POST"`.
 
 ### Étape 8 : DNS
 
-Capture sur l'interface principale (Wi-Fi/Ethernet), sans filtre de capture, puis `nslookup www.wikipedia.org` ; filtre d'affichage : `dns`.
+Capture sur l'interface principale (Wi-Fi), sans filtre de capture, puis `nslookup www.wikipedia.org` ; filtre d'affichage : `dns.qry.name == "www.wikipedia.org"`.
 
-- Requête : `Standard query 0x____ A www.wikipedia.org`
-- Réponse : `Standard query response ... A ____` (adresse IP : `____`)
-- Comparaison avec `nslookup` : l'adresse IP affichée par `nslookup` est `____` ; elle correspond à celle de la réponse DNS capturée : oui / non.
+- Requête : `Standard query 0x0002 A www.wikipedia.org` (paquet 41), accompagnée de `0x0003 AAAA www.wikipedia.org` pour l'IPv6
+- Réponse : `Standard query response 0x0002 A www.wikipedia.org CNAME dyna.wikimedia.org A 185.15.59.224` (adresse IP : `185.15.59.224`, TTL 174 s, délai de réponse 12,09 ms)
+- Comparaison avec `nslookup` : l'adresse IP affichée par `nslookup` est `____` *(à recopier depuis votre terminal)* ; elle correspond à celle de la réponse DNS capturée : oui / non.
 
-**Commentaire :** le DNS traduit le nom de domaine en adresse IP avant toute connexion. Beaucoup de pannes « le site ne répond pas » sont en fait des pannes DNS.
+**Commentaire :** le DNS traduit le nom de domaine en adresse IP avant toute connexion. Ici le nom est un alias (CNAME) vers `dyna.wikimedia.org`, qui porte l'adresse. Les requêtes partent vers `fe80::1` (la box/routeur, en adresse locale IPv6). Beaucoup de pannes « le site ne répond pas » sont en fait des pannes DNS.
 
 📸 *Capture 12 : requête et réponse DNS.*
 
 ### Étape 9 : HTTPS
 
-Capture, visite de `https://fr.wikipedia.org`, filtre `tls` (ou `quic` si HTTP/3).
+Capture sur le Wi-Fi, visite d'un site en HTTPS (ici `https://www.google.com`), filtre `tls`.
 
-- **Client Hello** : *Server Name Indication* (nom du site visible) = `____`
-- **Application Data** : contenu illisible (chiffré).
+- **Client Hello** (TLS 1.3, 591 octets) : *Server Name Indication* (nom du site visible) = `www.google.com`
+- **Application Data** : contenu illisible (chiffré). Exemple : `Encrypted Application Data` de 403 octets, le champ n'affichant que `[Application Data Protocol: Hypertext Transfer Protocol]` sans aucun contenu lisible.
 
 | Visible malgré HTTPS | Caché par HTTPS |
 | --- | --- |
@@ -258,20 +259,24 @@ Pour reconnaître un visiteur, on ajoute un mécanisme par-dessus HTTP : les **c
 - **GET :** dans l'URL (query string, `?nom=...`). Elles sont visibles dans la barre d'adresse, l'historique, les favoris et les journaux du serveur.
 - **POST :** dans le corps de la requête, avec le `Content-Type` qui indique l'encodage.
 
-**Aucune des deux n'est sûre sans HTTPS.** POST évite d'exposer les données dans l'URL, l'historique et les journaux, mais sans chiffrement le corps circule en clair : on l'a vu dans Wireshark à l'étape 7 (le champ `nom` est lisible). Seul HTTPS protège réellement les données pendant le transport.
+**Aucune des deux n'est sûre sans HTTPS.** POST évite d'exposer les données dans l'URL, l'historique et les journaux, mais sans chiffrement le corps circule en clair : on l'a vu dans Wireshark à l'étape 7 (le champ `nom=NAMIL` est lisible). Seul HTTPS protège réellement les données pendant le transport.
 
 ### Question 3 : Que contient la réponse à une requête HEAD ?
 
 Commande testée (PowerShell) :
 
 ```powershell
-curl.exe -I http://localhost/mondossier/formulaire.php
+curl.exe -I http://localhost/tp-http/formulaire.php
 ```
 
-Résultat observé (coller ici votre sortie réelle) :
+Résultat observé :
 
 ```
-____
+HTTP/1.1 200 OK
+Date: Mon, 07 Dec 2026 17:34:44 GMT
+Server: Apache/2.4.65 (Win64) PHP/8.3.28 mod_fcgid/2.3.10-dev
+X-Powered-By: PHP/8.3.28
+Content-Type: text/html; charset=UTF-8
 ```
 
 Une requête `HEAD` demande **uniquement les en-têtes** de la réponse, **sans le corps** (pas de HTML). On y retrouve la ligne de statut (`HTTP/1.1 200 OK`), `Date`, `Server`, `Content-Type`, etc. Elle sert à vérifier l'existence d'une ressource, sa taille ou sa date de modification sans la télécharger.
@@ -328,8 +333,8 @@ Ce TP m'a permis d'observer le même échange HTTP à deux niveaux. Le navigateu
 ## Checklist des livrables
 
 - [ ] Dépôt contenant `formulaire.php`, `redirige.php`, `captures/tp2-http.pcapng`, `compte-rendu-monitoring-httpd.md`
-- [ ] Tableau de l'étape 1 (navigateur) rempli
-- [ ] Tableau des couches (Wireshark) rempli
-- [ ] Schéma de la poignée de main TCP
+- [x] Tableau de l'étape 1 (navigateur) rempli
+- [x] Tableau des couches (Wireshark) rempli
+- [x] Schéma de la poignée de main TCP
 - [ ] Capture d'écran du flux TCP suivi
-- [ ] Les 5 questions traitées
+- [x] Les 5 questions traitées
